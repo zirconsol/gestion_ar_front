@@ -8,7 +8,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { ChevronDown, Bug, Server, Wifi, Copy, AlertTriangle } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
 
 export function DebugPanel() {
   const [isOpen, setIsOpen] = useState(false)
@@ -24,10 +23,10 @@ export function DebugPanel() {
 
   const testBackendConnection = async () => {
     const endpoints = [
-      `${API_BASE_URL}/auth/signup`,
-      `${API_BASE_URL}/auth/login`,
-      `${API_BASE_URL}/auth/verify`,
-      `${API_BASE_URL}/auth/resend`,
+      `/auth/signup`,
+      `/auth/login`,
+      `/auth/verify`,
+      `/auth/resend`,
     ]
 
     const results: Record<string, "unknown" | "success" | "error"> = {}
@@ -63,11 +62,11 @@ export function DebugPanel() {
 
   const testCorsSpecifically = async () => {
     console.log("=== CORS DIAGNOSTIC TEST ===")
-    console.log("API_BASE_URL:", API_BASE_URL)
+    console.log("Using relative URLs for API calls")
 
     try {
       console.log("Testing CORS with simple GET request...")
-      const response = await fetch(API_BASE_URL, {
+      const response = await fetch("/", {
         method: "GET",
         mode: "cors", // Explicitly request CORS
       })
@@ -84,7 +83,7 @@ export function DebugPanel() {
 
     try {
       console.log("Testing CORS with OPTIONS preflight...")
-      const response = await fetch(`${API_BASE_URL}/auth/signup`, {
+      const response = await fetch(`/auth/signup`, {
         method: "OPTIONS",
         headers: {
           "Access-Control-Request-Method": "POST",
@@ -105,7 +104,7 @@ export function DebugPanel() {
 
     try {
       console.log("Testing actual POST request...")
-      const response = await fetch(`${API_BASE_URL}/auth/signup`, {
+      const response = await fetch(`/auth/signup`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -130,7 +129,7 @@ export function DebugPanel() {
   }
 
   const copyApiUrl = () => {
-    navigator.clipboard.writeText(API_BASE_URL)
+    navigator.clipboard.writeText("Using relative URLs")
   }
 
   const copyBackendCorsConfig = () => {
@@ -182,12 +181,12 @@ app.use(cors({
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">API Base URL:</span>
+                  <span className="text-xs text-muted-foreground">API Configuration:</span>
                   <Button variant="ghost" size="sm" onClick={copyApiUrl} className="h-6 px-2">
                     <Copy className="h-3 w-3" />
                   </Button>
                 </div>
-                <div className="text-xs font-mono bg-muted p-2 rounded break-all">{API_BASE_URL}</div>
+                <div className="text-xs font-mono bg-muted p-2 rounded break-all">Using relative URLs</div>
               </div>
 
               <div className="flex items-center justify-between">

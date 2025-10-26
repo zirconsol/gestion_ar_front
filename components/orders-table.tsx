@@ -1,5 +1,6 @@
 "use client"
-import { useMemo, useState } from "react"
+
+import { useEffect, useMemo, useState } from "react"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Info, Edit } from "lucide-react"
@@ -10,115 +11,60 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select"
 import { Input } from "@/components/ui/input"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { ordersApi, orderStatusApi } from "@/lib/api/orders-api"
+import { Order, OrderStatus } from "@/types/orders"
 
-// Copiamos la lógica de los datos mock y reales de production-schedule
-const getAllProductions = (): ProductionData[] => {
-  const now = new Date()
-  const year = now.getFullYear()
-  const month = now.getMonth()
-  // Mocks del mes actual
-  const mocks: ProductionData[] = [
-    {
-      id: "MOCK1",
-      orderNumber: "ORD-MOCK-001",
-      customerName: "Cliente Uno",
-      productType: "Door",
-      productDetails: "Puerta de entrada",
-      quantity: 1,
-      startDate: new Date(year, month, 5),
-      endDate: new Date(year, month, 8),
-      status: "In Progress",
-      assignedTo: "Team A",
-    },
-    {
-      id: "MOCK2",
-      orderNumber: "ORD-MOCK-002",
-      customerName: "Cliente Dos",
-      productType: "Window",
-      productDetails: "Ventana corrediza",
-      quantity: 2,
-      startDate: new Date(year, month, 12),
-      endDate: new Date(year, month, 15),
-      status: "Completed",
-      assignedTo: "Team B",
-    },
-    {
-      id: "MOCK3",
-      orderNumber: "ORD-MOCK-003",
-      customerName: "Cliente Tres",
-      productType: "Window",
-      productDetails: "Ventana fija",
-      quantity: 3,
-      startDate: new Date(year, month, 20),
-      endDate: new Date(year, month, 25),
-      status: "Scheduled",
-      assignedTo: "Team C",
-    },
-  ]
-  // Datos reales (los mismos que en production-schedule)
-  const productionData: ProductionData[] = [
-    {
-      id: "PROD001",
-      orderNumber: "ORD-2023-042",
-      customerName: "Johnson Residence",
-      productType: "Door",
-      productDetails: "Front Entry Door - White PVC 90x210cm",
-      quantity: 1,
-      startDate: new Date(2023, 4, 15),
-      endDate: new Date(2023, 4, 17),
-      status: "In Progress",
-      assignedTo: "Team A",
-    },
-    {
-      id: "PROD002",
-      orderNumber: "ORD-2023-043",
-      customerName: "Smith Apartments",
-      productType: "Window",
-      productDetails: "Sliding Windows - White PVC 120x100cm",
-      quantity: 6,
-      startDate: new Date(2023, 4, 16),
-      endDate: new Date(2023, 4, 19),
-      status: "Scheduled",
-      assignedTo: "Team B",
-    },
-    {
-      id: "PROD003",
-      orderNumber: "ORD-2023-040",
-      customerName: "Green Office Building",
-      productType: "Window",
-      productDetails: "Fixed Windows - Brown PVC 80x120cm",
-      quantity: 12,
-      startDate: new Date(2023, 4, 14),
-      endDate: new Date(2023, 4, 18),
-      status: "In Progress",
-      assignedTo: "Team C",
-    },
-    {
-      id: "PROD004",
-      orderNumber: "ORD-2023-039",
-      customerName: "Wilson Home",
-      productType: "Door",
-      productDetails: "Patio Door - White PVC 200x210cm",
-      quantity: 1,
-      startDate: new Date(2023, 4, 13),
-      endDate: new Date(2023, 4, 16),
-      status: "Completed",
-      assignedTo: "Team A",
-    },
-    {
-      id: "PROD005",
-      orderNumber: "ORD-2023-044",
-      customerName: "Taylor Construction",
-      productType: "Window",
-      productDetails: "Casement Windows - White PVC 60x90cm",
-      quantity: 8,
-      startDate: new Date(2023, 4, 17),
-      endDate: new Date(2023, 4, 20),
-      status: "Scheduled",
-      assignedTo: "Team B",
-    },
-  ]
-  return [...mocks, ...productionData]
+// Helpers de mapeo entre backend y UI
+type OrderRow = ProductionData & { backend: Order }
+
+const uiStatusFromBackend = (st: OrderStatus): ProductionData["status"] | "Delivery" => {
+  switch (st) {
+    case OrderStatus.SCHEDULED:
+      return "Scheduled"
+    case OrderStatus.IN_PROGRESS:
+      return "In Progress"
+    case OrderStatus.FOR_DELIVERY:
+      return "Delivery"
+    case OrderStatus.COMPLETED:
+      return "Completed"
+    default:
+      return "Scheduled"
+  }
+}
+
+const productTypeFromItems = (items: Order["items"]): ProductionData["productType"] => {
+  const hasDoor = items.some(i => i.category?.toLowerCase().includes("door") || i.productName?.toLowerCase().includes("door"))
+  const hasWindow = items.some(i => i.category?.toLowerCase().includes("window") || i.productName?.toLowerCase().includes("window"))
+  if (hasDoor && hasWindow) return "Mixed"
+  if (hasDoor) return "Door"
+  if (hasWindow) return "Window"
+  return "Mixed"
+}
+
+const summarizeItems = (items: Order["items"]): string => {
+  const total = items.reduce((acc, it) => acc + (it.quantity || 0), 0)
+  const details = items.map(it => `${it.quantity}x ${it.productName || it.category}`)
+  return `${items.length} items (${total} uds): ${details.join(", ")}`
+}
+
+const toDate = (s?: string): Date | undefined => (s ? new Date(s) : undefined)
+
+const mapOrderToRow = (o: Order): OrderRow => {
+  const start = toDate(o.startedAt) || toDate(o.scheduledDate) || toDate(o.createdAt) || new Date()
+  const end = toDate(o.deliveredAt) || toDate(o.finishedAt) || toDate(o.scheduledDate) || toDate(o.updatedAt) || new Date()
+  return {
+    backend: o,
+    id: o.id,
+    orderNumber: o.orderNumber,
+    customerName: o.customerName,
+    productType: productTypeFromItems(o.items || []),
+    productDetails: summarizeItems(o.items || []),
+    quantity: (o.items || []).reduce((acc, it) => acc + (it.quantity || 0), 0),
+    startDate: start!,
+    endDate: end!,
+    status: uiStatusFromBackend(o.status),
+    assignedTo: "-",
+  }
 }
 
 const statusSolidColors = {
@@ -130,18 +76,37 @@ const statusSolidColors = {
 } as const;
 
 export function OrdersTable() {
-  // Solo mostrar Scheduled o In Progress
-  const orders = useMemo(() => getAllProductions().filter(o => o.status === "Scheduled" || o.status === "In Progress"), [])
-  const [editOrder, setEditOrder] = useState<ProductionData | null>(null)
+  const [rows, setRows] = useState<OrderRow[]>([])
+  const [loading, setLoading] = useState<boolean>(false)
+  const [error, setError] = useState<string | null>(null)
+  const [editOrder, setEditOrder] = useState<OrderRow | null>(null)
   const [editTab, setEditTab] = useState<'estado' | 'fechas' | 'productos'>('estado')
   const [editState, setEditState] = useState<{ status: string; startDate: string; endDate: string }>({ status: '', startDate: '', endDate: '' })
 
-  const handleEditClick = (order: ProductionData, tab: 'estado' | 'fechas' | 'productos' = 'estado') => {
+  const fetchOrders = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await ordersApi.getOrders({ page: 1, size: 100 })
+      const onlyActive = res.data.filter(o => [OrderStatus.SCHEDULED, OrderStatus.IN_PROGRESS].includes(o.status))
+      setRows(onlyActive.map(mapOrderToRow))
+    } catch (e: any) {
+      setError(e?.message || 'Error cargando órdenes')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchOrders()
+  }, [])
+
+  const handleEditClick = (order: OrderRow, tab: 'estado' | 'fechas' | 'productos' = 'estado') => {
     setEditOrder(order)
     setEditTab(tab)
     setEditState({
       status: order.status,
-      startDate: order.startDate.toISOString().slice(0, 10),
+      startDate: order.backend.scheduledDate ? order.backend.scheduledDate.slice(0, 10) : order.startDate.toISOString().slice(0, 10),
       endDate: order.endDate.toISOString().slice(0, 10),
     })
   }
@@ -150,9 +115,58 @@ export function OrdersTable() {
     setEditState((prev) => ({ ...prev, [field]: value }))
   }
 
-  const handleSave = () => {
-    // Aquí iría la lógica para guardar los cambios (actualizar backend o estado global)
-    setEditOrder(null)
+  const backendStatusFromUi = (label: string): OrderStatus | null => {
+    switch (label) {
+      case 'Scheduled': return OrderStatus.SCHEDULED
+      case 'In Progress': return OrderStatus.IN_PROGRESS
+      case 'Delivery': return OrderStatus.FOR_DELIVERY
+      case 'Completed': return OrderStatus.COMPLETED
+      default: return null
+    }
+  }
+
+  const allowedNextStatuses = (current: OrderStatus): string[] => {
+    switch (current) {
+      case OrderStatus.DRAFT: return ['Scheduled']
+      case OrderStatus.SCHEDULED: return ['In Progress']
+      case OrderStatus.IN_PROGRESS: return ['Delivery']
+      case OrderStatus.FOR_DELIVERY: return ['Completed']
+      default: return []
+    }
+  }
+
+  const handleSave = async () => {
+    if (!editOrder) return
+    try {
+      // Guardar según pestaña activa
+      if (editTab === 'estado') {
+        const currentBackendStatus = editOrder.backend.status
+        const targetLabel = editState.status
+        const target = backendStatusFromUi(targetLabel)
+        if (target && target !== currentBackendStatus) {
+          // Ejecutar transición válida
+          if (currentBackendStatus === OrderStatus.DRAFT && target === OrderStatus.SCHEDULED) {
+            await orderStatusApi.confirmOrder(editOrder.backend.id)
+          } else if (currentBackendStatus === OrderStatus.SCHEDULED && target === OrderStatus.IN_PROGRESS) {
+            await orderStatusApi.startOrder(editOrder.backend.id)
+          } else if (currentBackendStatus === OrderStatus.IN_PROGRESS && target === OrderStatus.FOR_DELIVERY) {
+            await orderStatusApi.finishOrder(editOrder.backend.id)
+          } else if (currentBackendStatus === OrderStatus.FOR_DELIVERY && target === OrderStatus.COMPLETED) {
+            await orderStatusApi.deliverOrder(editOrder.backend.id)
+          }
+        }
+      } else if (editTab === 'fechas') {
+        const newDate = editState.startDate
+        const prev = editOrder.backend.scheduledDate?.slice(0, 10)
+        if (newDate && newDate !== prev) {
+          await ordersApi.updateOrder(editOrder.backend.id, { scheduledDate: newDate })
+        }
+      }
+      await fetchOrders()
+      setEditOrder(null)
+    } catch (e) {
+      console.error(e)
+    }
   }
 
   return (
@@ -170,7 +184,17 @@ export function OrdersTable() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {orders.map((item) => (
+          {loading && (
+            <TableRow>
+              <TableCell colSpan={7} className="text-center text-sm text-muted-foreground">Cargando órdenes…</TableCell>
+            </TableRow>
+          )}
+          {error && !loading && (
+            <TableRow>
+              <TableCell colSpan={7} className="text-center text-sm text-red-500">{error}</TableCell>
+            </TableRow>
+          )}
+          {!loading && !error && rows.map((item) => (
             <TableRow key={item.id}>
               <TableCell className="font-medium">{item.orderNumber}</TableCell>
               <TableCell>
@@ -234,7 +258,7 @@ export function OrdersTable() {
                 <Button type="button" variant={editTab === 'estado' ? 'default' : 'outline'} size="sm" onClick={() => setEditTab('estado')}>Estado</Button>
                 <Button type="button" variant={editTab === 'fechas' ? 'default' : 'outline'} size="sm" onClick={() => setEditTab('fechas')}>Fechas</Button>
               </div>
-              {editTab === 'estado' && (
+              {editTab === 'estado' && editOrder && (
                 <div>
                   <label className="block text-xs font-semibold mb-1">Estado</label>
                   <Select value={editState.status} onValueChange={v => handleEditChange('status', v)}>
@@ -242,10 +266,13 @@ export function OrdersTable() {
                       <SelectValue placeholder="Estado" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="Scheduled">Scheduled</SelectItem>
-                      <SelectItem value="In Progress">In Progress</SelectItem>
-                      <SelectItem value="Completed">Completed</SelectItem>
-                      <SelectItem value="Delayed">Delayed</SelectItem>
+                      {/* Solo mostrar transiciones válidas */}
+                      <SelectItem value={uiStatusFromBackend(editOrder.backend.status)}>
+                        {uiStatusFromBackend(editOrder.backend.status)} (actual)
+                      </SelectItem>
+                      {allowedNextStatuses(editOrder.backend.status).map(label => (
+                        <SelectItem key={label} value={label}>{label}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
@@ -264,7 +291,9 @@ export function OrdersTable() {
               )}
               {editTab === 'productos' && (
                 <div>
-                  <Button type="button" variant="outline" className="w-full">Agregar/Editar productos</Button>
+                  <Button type="button" variant="outline" className="w-full" disabled>
+                    Agregar/Editar productos (próximamente)
+                  </Button>
                 </div>
               )}
               <DialogFooter>
@@ -278,5 +307,4 @@ export function OrdersTable() {
     </div>
   )
 }
-
-export type { ProductionData } 
+export type { ProductionData }

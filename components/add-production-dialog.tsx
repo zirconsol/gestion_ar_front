@@ -276,7 +276,7 @@ export function AddProductionDialog({
   const loadCustomers = async () => {
     setLoadingCustomers(true)
     try {
-      const response = await fetch('http://localhost:8080/auth/customers')
+      const response = await fetch('/auth/customers')
       if (response.ok) {
         const customers = await response.json()
         setCustomersList(customers)
@@ -304,7 +304,7 @@ export function AddProductionDialog({
   const loadOrderStatuses = async () => {
     setLoadingStatuses(true)
     try {
-      const response = await fetch('http://localhost:8080/auth/order-statuses')
+      const response = await fetch('/auth/order-statuses')
       if (response.ok) {
         const statuses = await response.json()
         setOrderStatuses(statuses)
@@ -595,7 +595,7 @@ export function AddProductionDialog({
   const handleAddNewCustomer = async () => {
     if (newCustomerName.trim()) {
       try {
-        const response = await fetch('http://localhost:8080/auth/customers', {
+        const response = await fetch('/auth/customers', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -693,7 +693,7 @@ export function AddProductionDialog({
         notes: notes || undefined,
       }
 
-      const response = await fetch('http://localhost:8080/auth/orders', {
+      const response = await fetch('/auth/orders', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

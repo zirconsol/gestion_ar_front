@@ -25,7 +25,7 @@ export type ProductionData = {
   quantity: number
   startDate: Date
   endDate: Date
-  status: "Scheduled" | "In Progress" | "Completed" | "Delayed"
+  status: "Scheduled" | "In Progress" | "Completed" | "Delayed" | "Delivery"
   assignedTo: string
 }
 

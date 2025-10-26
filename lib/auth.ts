@@ -1,7 +1,6 @@
 "use client"
 
-// Get the base URL from environment variable or default to localhost
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
+// Using relative URLs for API calls
 
 // Types for authentication
 export type User = {
@@ -51,10 +50,10 @@ export const authAPI = {
         enabled: true,
       }
 
-      console.log("Sending registration request to:", `${API_BASE_URL}/auth/signup`)
+      console.log("Sending registration request to:", `/auth/signup`)
       console.log("Request data:", requestData)
 
-      const response = await fetch(`${API_BASE_URL}/auth/signup`, {
+      const response = await fetch(`/auth/signup`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -102,10 +101,10 @@ export const authAPI = {
 
   async login(credentials: { email: string; password: string }): Promise<LoginResponse> {
     try {
-      console.log("Sending login request to:", `${API_BASE_URL}/auth/login`)
+      console.log("Sending login request to:", `/auth/login`)
       console.log("Request data:", { email: credentials.email })
 
-      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      const response = await fetch(`/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -148,10 +147,10 @@ export const authAPI = {
 
   async verify(verificationData: { email: string; verificationCode: string }): Promise<VerifyResponse> {
     try {
-      console.log("Sending verification request to:", `${API_BASE_URL}/auth/verify`)
+      console.log("Sending verification request to:", `/auth/verify`)
       console.log("Request data:", { email: verificationData.email })
 
-      const response = await fetch(`${API_BASE_URL}/auth/verify`, {
+      const response = await fetch(`/auth/verify`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -191,10 +190,10 @@ export const authAPI = {
 
   async resendCode(email: string): Promise<{ message: string }> {
     try {
-      console.log("Sending resend code request to:", `${API_BASE_URL}/auth/resend`)
+      console.log("Sending resend code request to:", `/auth/resend`)
       console.log("Request data:", { email })
 
-      const response = await fetch(`${API_BASE_URL}/auth/resend?email=${encodeURIComponent(email)}`, {
+      const response = await fetch(`/auth/resend?email=${encodeURIComponent(email)}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

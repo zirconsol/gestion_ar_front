@@ -36,7 +36,7 @@ export default function InventoryPage() {
   useEffect(() => {
     const fetchSummary = async () => {
       try {
-        const response = await fetch("http://localhost:8080/auth/inventory/summary")
+        const response = await fetch("/auth/inventory/summary")
         if (!response.ok) {
           throw new Error("Failed to fetch inventory summary")
         }

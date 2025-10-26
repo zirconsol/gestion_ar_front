@@ -210,7 +210,7 @@ function ClientsList({ onViewOrders }: { onViewOrders: (client: any) => void }) 
 
   useEffect(() => {
     setLoading(true)
-    fetch("http://localhost:8080/auth/customers")
+    fetch("/auth/customers")
       .then(res => {
         if (!res.ok) throw new Error("Error al obtener clientes")
         return res.json()

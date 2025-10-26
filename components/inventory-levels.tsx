@@ -5,9 +5,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { Search, Plus, AlertTriangle, Filter } from "lucide-react"
+import { Search, Plus, AlertTriangle, Filter, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { AddInventoryDialog, type InventoryItem } from "@/components/add-inventory-dialog"
+import { InventoryActionDialog } from "@/components/inventory-action-dialog"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -29,8 +30,13 @@ export function InventoryLevels({ initialLowStockFilter = false }: { initialLowS
   const [searchTerm, setSearchTerm] = useState("")
   const [inventoryData, setInventoryData] = useState<InventoryItem[]>([])
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
+  const [isActionDialogOpen, setIsActionDialogOpen] = useState(false)
+  const [isRestockDialogOpen, setIsRestockDialogOpen] = useState(false)
+  const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null)
   const [showLowStockOnly, setShowLowStockOnly] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
+  const [sortField, setSortField] = useState<"name" | "category" | "currentStock" | null>(null)
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc")
   const { toast } = useToast()
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>({
     "PVC Profile": false,
@@ -42,7 +48,7 @@ export function InventoryLevels({ initialLowStockFilter = false }: { initialLowS
   useEffect(() => {
     const fetchInventory = async () => {
       try {
-        const response = await fetch("http://localhost:8080/auth/inventory")
+        const response = await fetch("/auth/inventory")
         if (!response.ok) {
           throw new Error("Failed to fetch inventory")
         }
@@ -64,7 +70,7 @@ export function InventoryLevels({ initialLowStockFilter = false }: { initialLowS
 
   const handleAddItem = async () => {
     try {
-      const response = await fetch("http://localhost:8080/auth/inventory")
+      const response = await fetch("/auth/inventory")
       if (!response.ok) {
         throw new Error("Failed to fetch inventory")
       }
@@ -79,13 +85,82 @@ export function InventoryLevels({ initialLowStockFilter = false }: { initialLowS
     }
   }
 
-  const filteredItems = inventoryData.filter((item) => {
-    const matchesSearch = searchTerm === "" || item.name.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesCategory =
-      Object.values(categoryFilter).every((value) => !value) || categoryFilter[item.category as keyof CategoryFilter]
-    const matchesStockLevel = !showLowStockOnly || item.currentStock <= item.minStock
-    return matchesSearch && matchesCategory && matchesStockLevel
-  })
+  const handleActionSelect = (action: "add" | "restock") => {
+    if (action === "add") {
+      setIsAddDialogOpen(true)
+    } else if (action === "restock") {
+      // Si hay un item seleccionado, abrir directamente el diálogo de restock
+      if (selectedItem) {
+        setIsRestockDialogOpen(true)
+      } else {
+        // Si no hay item seleccionado, mostrar mensaje
+        toast({
+          title: "Error",
+          description: "Por favor selecciona un producto para hacer restock",
+          variant: "destructive",
+        })
+      }
+    }
+  }
+
+  const handleQuickRestock = (item: InventoryItem) => {
+    setSelectedItem(item)
+    setIsRestockDialogOpen(true)
+  }
+
+  const handleSort = (field: "name" | "category" | "currentStock") => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === "asc" ? "desc" : "asc")
+    } else {
+      setSortField(field)
+      setSortDirection("asc")
+    }
+  }
+
+  const getSortIcon = (field: "name" | "category" | "currentStock") => {
+    if (sortField !== field) {
+      return <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
+    }
+    return sortDirection === "asc" ? 
+      <ArrowUp className="h-4 w-4" /> : 
+      <ArrowDown className="h-4 w-4" />
+  }
+
+  const filteredAndSortedItems = inventoryData
+    .filter((item) => {
+      const matchesSearch = searchTerm === "" || item.name.toLowerCase().includes(searchTerm.toLowerCase())
+      const matchesCategory =
+        Object.values(categoryFilter).every((value) => !value) || categoryFilter[item.category as keyof CategoryFilter]
+      const matchesStockLevel = !showLowStockOnly || item.currentStock <= item.minStock
+      return matchesSearch && matchesCategory && matchesStockLevel
+    })
+    .sort((a, b) => {
+      if (!sortField) return 0
+
+      let aValue: string | number
+      let bValue: string | number
+
+      switch (sortField) {
+        case "name":
+          aValue = a.name.toLowerCase()
+          bValue = b.name.toLowerCase()
+          break
+        case "category":
+          aValue = a.category.toLowerCase()
+          bValue = b.category.toLowerCase()
+          break
+        case "currentStock":
+          aValue = a.currentStock
+          bValue = b.currentStock
+          break
+        default:
+          return 0
+      }
+
+      if (aValue < bValue) return sortDirection === "asc" ? -1 : 1
+      if (aValue > bValue) return sortDirection === "asc" ? 1 : -1
+      return 0
+    })
 
   const activeFiltersCount = Object.values(categoryFilter).filter(Boolean).length + (showLowStockOnly ? 1 : 0)
 
@@ -105,7 +180,7 @@ export function InventoryLevels({ initialLowStockFilter = false }: { initialLowS
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-bold tracking-tight">Inventory Levels</h2>
       <div className="flex items-center gap-2">
-          <Button onClick={() => setIsAddDialogOpen(true)}>
+          <Button onClick={() => setIsActionDialogOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
             Add Item
           </Button>
@@ -178,37 +253,59 @@ export function InventoryLevels({ initialLowStockFilter = false }: { initialLowS
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>ID</TableHead>
               <TableHead>Product ID</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Current Stock</TableHead>
-              <TableHead>Min Stock</TableHead>
+              <TableHead 
+                className="cursor-pointer hover:bg-muted/50 select-none"
+                onClick={() => handleSort("name")}
+              >
+                <div className="flex items-center gap-2">
+                  Name
+                  {getSortIcon("name")}
+                </div>
+              </TableHead>
+              <TableHead 
+                className="cursor-pointer hover:bg-muted/50 select-none"
+                onClick={() => handleSort("category")}
+              >
+                <div className="flex items-center gap-2">
+                  Category
+                  {getSortIcon("category")}
+                </div>
+              </TableHead>
+              <TableHead 
+                className="cursor-pointer hover:bg-muted/50 select-none"
+                onClick={() => handleSort("currentStock")}
+              >
+                <div className="flex items-center gap-2">
+                  Current Stock
+                  {getSortIcon("currentStock")}
+                </div>
+              </TableHead>
               <TableHead>Unit</TableHead>
               <TableHead>Supplier</TableHead>
               <TableHead>Last Order</TableHead>
+              <TableHead>Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={9} className="text-center">
+                <TableCell colSpan={8} className="text-center">
                   <div className="flex items-center justify-center">
                     <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
                     <span className="ml-2">Loading...</span>
                   </div>
                 </TableCell>
               </TableRow>
-            ) : filteredItems.length === 0 ? (
+            ) : filteredAndSortedItems.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9} className="text-center">
+                <TableCell colSpan={8} className="text-center">
                   No items found
                 </TableCell>
               </TableRow>
             ) : (
-              filteredItems.map((item) => (
+              filteredAndSortedItems.map((item) => (
                 <TableRow key={item.id}>
-                  <TableCell>{item.id}</TableCell>
                   <TableCell>{item.product_id}</TableCell>
                   <TableCell>{item.name}</TableCell>
                   <TableCell>{item.category}</TableCell>
@@ -222,10 +319,19 @@ export function InventoryLevels({ initialLowStockFilter = false }: { initialLowS
                       )}
                     </div>
                   </TableCell>
-                  <TableCell>{item.minStock}</TableCell>
                   <TableCell>{item.unit}</TableCell>
                   <TableCell>{item.supplier}</TableCell>
                   <TableCell>{item.lastOrderDate}</TableCell>
+                  <TableCell>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleQuickRestock(item)}
+                      className="h-8 w-8 p-0 hover:bg-green-50 hover:border-green-300"
+                    >
+                      <Plus className="h-4 w-4 text-green-600" />
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))
             )}
@@ -233,7 +339,24 @@ export function InventoryLevels({ initialLowStockFilter = false }: { initialLowS
         </Table>
       </div>
 
-      <AddInventoryDialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen} onAddItem={handleAddItem} />
+      <InventoryActionDialog 
+        open={isActionDialogOpen} 
+        onOpenChange={setIsActionDialogOpen} 
+        onSelectAction={handleActionSelect} 
+      />
+      <AddInventoryDialog 
+        open={isAddDialogOpen} 
+        onOpenChange={setIsAddDialogOpen} 
+        onAddItem={handleAddItem} 
+        mode="add"
+      />
+      <AddInventoryDialog 
+        open={isRestockDialogOpen} 
+        onOpenChange={setIsRestockDialogOpen} 
+        onAddItem={handleAddItem} 
+        mode="restock"
+        existingItem={selectedItem || undefined}
+      />
     </div>
   )
 }
